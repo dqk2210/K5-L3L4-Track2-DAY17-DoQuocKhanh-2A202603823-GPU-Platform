@@ -4,12 +4,12 @@
 
 - Họ và tên: Đỗ Quốc Khánh
 - MSSV: `2A202603823`
-- Lớp: K5 · Track 2 (dùng chung L3/L4)
+- Lớp: L3L4
 - Email: 26ai.khanhdq2@vinuni.edu.vn
 - Link repo bài nộp: https://github.com/dqk2210/K5-L3L4-Track2-DAY17-DoQuocKhanh-2A202603823-GPU-Platform
-- Ngày học Day17 theo lịch lớp: Day17 · GĐ2 AI Infrastructure & GPU Platform
+- Ngày học Day17 theo lịch lớp: 01/12/2026
 - Môi trường S1 và laptop S2: Laptop Windows 11, CPU 12 logical cores, Python `3.12.10` (`.venv`), GPU `NVIDIA GeForce RTX 3060 Laptop GPU` (6144 MiB VRAM, `sm_86`, Driver `596.21`, PyTorch `2.14.1+cu126`, CUDA `12.6`, cuDNN `91002`).
-- Nguồn S1: **Số đo trên GPU thật tại máy cá nhân** (`valid: true` trong [results/s1.json](../../results/s1.json)), không dùng fixture dự phòng.
+- Nguồn S1: **Số đo trên GPU thật tại máy cá nhân** (`valid: true` trong [results/s1.json](../../results/s1.json)).
 
 ## 2. Tóm tắt cách làm
 
