@@ -4,10 +4,10 @@
 
 ## 1. Thông tin học viên
 
-- Họ và tên:
-- MSSV:
-- Lớp:
-- Email:
+- Họ và tên: Đỗ Quốc Khánh
+- MSSV: 2A202603823 
+- Lớp: L3L4
+- Email: 
 - Link repo bài nộp:
 - Ngày học Day17 theo lịch lớp:
 - Môi trường S1 và laptop S2:
