@@ -31,9 +31,12 @@ MEAN, STD = (0.491, 0.482, 0.447), (0.247, 0.243, 0.262)
 _NORM_CACHE: dict[tuple[torch.device, torch.dtype], tuple[torch.Tensor, torch.Tensor]] = {}
 
 
-def _preprocess_gpu(x: torch.Tensor) -> torch.Tensor:
-    if x.dtype == torch.uint8:
-        x = x.to(dtype=torch.float32).div_(255.0)
+def _preprocess_gpu(x: torch.Tensor, dtype: torch.dtype = torch.float32) -> torch.Tensor:
+    if x.dtype != dtype:
+        was_uint8 = x.dtype == torch.uint8
+        x = x.to(dtype=dtype)
+        if was_uint8:
+            x.div_(255.0)
     if x.shape[-2:] != (IMAGE_SIZE, IMAGE_SIZE):
         x = F.interpolate(x, size=(IMAGE_SIZE, IMAGE_SIZE), mode="bilinear", align_corners=False)
     key = (x.device, x.dtype)
@@ -79,24 +82,30 @@ def infer_loader():
 
 def train_one_epoch(model, opt, loader, device) -> list[float]:
     model.train()
-    losses = []
-    for step, (x, y) in enumerate(loader):
-        x = _preprocess_gpu(x.to(device, non_blocking=True))
+    use_amp = device.type == "cuda"
+    scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
+    loss_tensors = []
+    for x, y in loader:
+        x = _preprocess_gpu(x.to(device, non_blocking=True), dtype=torch.float16 if use_amp else torch.float32)
         y = y.to(device, non_blocking=True)
-        loss = F.cross_entropy(model(x), y)
-        opt.zero_grad()
-        loss.backward()
-        opt.step()
-        losses.append(loss.item())
-        if step % 100 == 0:
-            print(f"  step {step:4d}  loss {np.mean(losses[-100:]):.3f}")
-    return losses
+        opt.zero_grad(set_to_none=True)
+        with torch.amp.autocast(device_type=device.type, dtype=torch.float16, enabled=use_amp):
+            loss = F.cross_entropy(model(x), y)
+        scaler.scale(loss).backward()
+        scaler.step(opt)
+        scaler.update()
+        loss_tensors.append(loss.detach())
+    return torch.stack(loss_tensors).float().cpu().tolist()
 
 
 def prepare_for_inference(model, device):
-    return model.to(device).eval()
+    model = model.to(device).eval()
+    if device.type == "cuda":
+        model = model.half()
+    return model
 
 
 @torch.no_grad()
 def infer_step(model, x):
-    return model(_preprocess_gpu(x))
+    dtype = torch.float16 if x.is_cuda else torch.float32
+    return model(_preprocess_gpu(x, dtype=dtype))
