@@ -50,15 +50,63 @@ def policy_cpu(obs: Obs, mem: dict) -> int:
 
 
 def policy_queue(obs: Obs, mem: dict) -> int:
-    """TODO (section 2, stage 6): scale on the work that is waiting, not on CPU.
+    """Queue- and arrival-rate-aware autoscaler accounting for cold start and starting workers.
 
-    Things a good answer thinks about (no formula given on purpose):
-      * how much work one worker clears per decision interval
-      * workers that are still starting will help soon, but not now
-      * a burst that lasts less than one cold start
-      * scaling down too eagerly, then paying the cold start again
+    Estimates instantaneous arrival rate from served work + queue delta, projects upward
+    trends proportional to cold start, adds backlog-drain capacity, and stabilizes scale-down.
     """
-    raise NotImplementedError("TODO: section 2, stage 6")
+    cap = max(obs.capacity, 1e-6)
+    current = obs.ready + obs.starting
+
+    # 1. Estimate arrival rate (tasks/s) from conservation of queue flow
+    prev_t = mem.get("prev_t")
+    prev_w = mem.get("prev_w", 0)
+    if prev_t is None or obs.t <= prev_t:
+        lam_inst = float(obs.running + obs.waiting)
+    else:
+        dt = float(obs.t - prev_t)
+        if obs.waiting == 0 and prev_w == 0:
+            lam_inst = float(obs.running)
+        else:
+            lam_inst = max(0.0, obs.running + (obs.waiting - prev_w) / dt)
+    mem["prev_t"] = obs.t
+    mem["prev_w"] = obs.waiting
+
+    # 2. Dual-EMA smoothing to capture true ramp-up without overreacting to Poisson noise
+    lam_fast = mem.get("lam_fast", lam_inst)
+    lam_slow = mem.get("lam_slow", lam_inst)
+    lam_fast = 0.55 * lam_inst + 0.45 * lam_fast
+    lam_slow = 0.20 * lam_inst + 0.80 * lam_slow
+    mem["lam_fast"] = lam_fast
+    mem["lam_slow"] = lam_slow
+
+    trend = max(0.0, lam_fast - lam_slow)
+    lookahead_gain = min(obs.cold_s / 15.0, 2.0)
+    lam_proj = max(lam_fast, lam_inst * 0.8) + trend * lookahead_gain
+
+    # 3. Desired total workers (ready + starting): steady-state headroom + backlog drain
+    target_util = 0.75 if obs.cold_s >= 15.0 else 0.82
+    need_flow = math.ceil(lam_proj / (cap * target_util))
+
+    drain_s = max(float(DECIDE_EVERY), min(15.0, 0.5 * obs.cold_s + 5.0))
+    need_drain = math.ceil((lam_fast + obs.waiting / drain_s) / cap) if obs.waiting > 0 else 0
+
+    raw_desired = max(MIN_WORKERS, need_flow, need_drain)
+
+    # 4. Stabilization window on scale-down (avoid paying repeated cold starts)
+    window = max(15.0, min(25.0, obs.cold_s))
+    hist = mem.setdefault("recs", [])
+    hist.append((obs.t, raw_desired))
+    mem["recs"] = hist = [(t, d) for t, d in hist if obs.t - t <= window]
+
+    desired = raw_desired
+    if desired < current:
+        if obs.waiting > 0:
+            desired = current
+        else:
+            desired = max(d for _, d in hist)
+
+    return max(MIN_WORKERS, min(MAX_WORKERS, int(desired)))
 
 
 POLICIES = {"cpu": policy_cpu, "queue": policy_queue}
