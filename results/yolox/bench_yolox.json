@@ -1,0 +1,244 @@
+{
+  "gpu": "NVIDIA GeForce RTX 3060 Laptop GPU",
+  "torch": "2.14.1+cu126",
+  "torch_cuda": "12.6",
+  "python": "3.12.10",
+  "yolox_tag": "0.3.0",
+  "weights_release": "0.1.1rc0/yolox_tiny.pth",
+  "input_size": [
+    416,
+    416
+  ],
+  "detections_dog_pt": [
+    {
+      "class": "bicycle",
+      "score": 0.8872,
+      "bbox_xyxy": [
+        124.3,
+        130.3,
+        560.6,
+        418.7
+      ]
+    },
+    {
+      "class": "car",
+      "score": 0.6991,
+      "bbox_xyxy": [
+        470.5,
+        81.3,
+        688.3,
+        169.4
+      ]
+    },
+    {
+      "class": "cat",
+      "score": 0.5551,
+      "bbox_xyxy": [
+        131.0,
+        218.0,
+        310.1,
+        540.5
+      ]
+    },
+    {
+      "class": "dog",
+      "score": 0.5412,
+      "bbox_xyxy": [
+        130.7,
+        216.7,
+        312.9,
+        541.3
+      ]
+    },
+    {
+      "class": "truck",
+      "score": 0.5126,
+      "bbox_xyxy": [
+        473.3,
+        79.5,
+        689.9,
+        168.6
+      ]
+    }
+  ],
+  "pytorch_runs": [
+    {
+      "name": "pt_fp32_b1",
+      "batch": 1,
+      "fp16": false,
+      "channels_last": false,
+      "gpu_fwd_median_ms": 9.783,
+      "gpu_fwd_p95_ms": 10.867,
+      "gpu_fwd_img_s": 102.2,
+      "e2e_median_ms": 14.262,
+      "e2e_img_s": 70.1,
+      "breakdown_ms": {
+        "cpu_preproc": 1.907,
+        "h2d": 0.434,
+        "gpu_forward": 9.783,
+        "postprocess_nms": 1.234
+      },
+      "cpu_preproc_pct": 13.4
+    },
+    {
+      "name": "pt_fp32_b8",
+      "batch": 8,
+      "fp16": false,
+      "channels_last": false,
+      "gpu_fwd_median_ms": 15.125,
+      "gpu_fwd_p95_ms": 15.283,
+      "gpu_fwd_img_s": 528.9,
+      "e2e_median_ms": 38.459,
+      "e2e_img_s": 208.0,
+      "breakdown_ms": {
+        "cpu_preproc": 15.079,
+        "h2d": 2.545,
+        "gpu_forward": 15.125,
+        "postprocess_nms": 6.114
+      },
+      "cpu_preproc_pct": 39.2
+    },
+    {
+      "name": "pt_fp32_b16",
+      "batch": 16,
+      "fp16": false,
+      "channels_last": false,
+      "gpu_fwd_median_ms": 28.488,
+      "gpu_fwd_p95_ms": 29.092,
+      "gpu_fwd_img_s": 561.6,
+      "e2e_median_ms": 73.03,
+      "e2e_img_s": 219.1,
+      "breakdown_ms": {
+        "cpu_preproc": 26.583,
+        "h2d": 5.572,
+        "gpu_forward": 28.488,
+        "postprocess_nms": 11.804
+      },
+      "cpu_preproc_pct": 36.4
+    },
+    {
+      "name": "pt_fp16_b16",
+      "batch": 16,
+      "fp16": true,
+      "channels_last": false,
+      "gpu_fwd_median_ms": 18.573,
+      "gpu_fwd_p95_ms": 19.82,
+      "gpu_fwd_img_s": 861.5,
+      "e2e_median_ms": 63.236,
+      "e2e_img_s": 253.0,
+      "breakdown_ms": {
+        "cpu_preproc": 29.678,
+        "h2d": 4.935,
+        "gpu_forward": 18.573,
+        "postprocess_nms": 11.352
+      },
+      "cpu_preproc_pct": 46.9
+    },
+    {
+      "name": "pt_fp16_cl_b16",
+      "batch": 16,
+      "fp16": true,
+      "channels_last": true,
+      "gpu_fwd_median_ms": 15.715,
+      "gpu_fwd_p95_ms": 16.723,
+      "gpu_fwd_img_s": 1018.2,
+      "e2e_median_ms": 61.763,
+      "e2e_img_s": 259.1,
+      "breakdown_ms": {
+        "cpu_preproc": 30.203,
+        "h2d": 5.09,
+        "gpu_forward": 15.715,
+        "postprocess_nms": 11.487
+      },
+      "cpu_preproc_pct": 48.9
+    }
+  ],
+  "onnx": {
+    "onnx_file": "data\\yolox\\yolox_tiny.onnx",
+    "onnx_size_mb": 20.29,
+    "ort_version": "1.22.0",
+    "available_providers": [
+      "TensorrtExecutionProvider",
+      "CUDAExecutionProvider",
+      "CPUExecutionProvider"
+    ],
+    "active_providers": [
+      "CUDAExecutionProvider",
+      "CPUExecutionProvider"
+    ],
+    "max_abs_diff_vs_pt_fp32": 3.43023681640625,
+    "mean_abs_diff_vs_pt_fp32": 0.0019406414357945323,
+    "detected_box_max_px_diff": 0.09999999999999432,
+    "detected_score_max_diff": 0.0010000000000000009,
+    "detections_dog": [
+      {
+        "class": "bicycle",
+        "score": 0.8875,
+        "bbox_xyxy": [
+          124.3,
+          130.3,
+          560.6,
+          418.7
+        ]
+      },
+      {
+        "class": "car",
+        "score": 0.6981,
+        "bbox_xyxy": [
+          470.5,
+          81.3,
+          688.3,
+          169.4
+        ]
+      },
+      {
+        "class": "cat",
+        "score": 0.555,
+        "bbox_xyxy": [
+          131.0,
+          218.1,
+          310.1,
+          540.5
+        ]
+      },
+      {
+        "class": "dog",
+        "score": 0.5414,
+        "bbox_xyxy": [
+          130.7,
+          216.7,
+          312.9,
+          541.3
+        ]
+      },
+      {
+        "class": "truck",
+        "score": 0.5136,
+        "bbox_xyxy": [
+          473.3,
+          79.5,
+          689.9,
+          168.6
+        ]
+      }
+    ],
+    "runs": [
+      {
+        "name": "ort_cuda_fp32_b1",
+        "batch": 1,
+        "provider": "CUDAExecutionProvider",
+        "median_ms": 5.957,
+        "p95_ms": 6.889,
+        "img_s": 167.9
+      },
+      {
+        "name": "ort_cuda_fp32_b16",
+        "batch": 16,
+        "provider": "CUDAExecutionProvider",
+        "median_ms": 38.654,
+        "p95_ms": 41.237,
+        "img_s": 413.9
+      }
+    ]
+  }
+}
