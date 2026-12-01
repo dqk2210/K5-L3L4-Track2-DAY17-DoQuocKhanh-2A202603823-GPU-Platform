@@ -31,7 +31,8 @@ MEAN, STD = (0.491, 0.482, 0.447), (0.247, 0.243, 0.262)
 _NORM_CACHE: dict[tuple[torch.device, torch.dtype], tuple[torch.Tensor, torch.Tensor]] = {}
 
 
-def _preprocess_gpu(x: torch.Tensor, dtype: torch.dtype = torch.float32) -> torch.Tensor:
+def _preprocess_gpu(x: torch.Tensor, dtype: torch.dtype = torch.float32,
+                    channels_last: bool = False) -> torch.Tensor:
     if x.dtype != dtype:
         was_uint8 = x.dtype == torch.uint8
         x = x.to(dtype=dtype)
@@ -45,7 +46,10 @@ def _preprocess_gpu(x: torch.Tensor, dtype: torch.dtype = torch.float32) -> torc
         std = torch.tensor(STD, device=x.device, dtype=x.dtype).view(1, 3, 1, 1)
         _NORM_CACHE[key] = (mean, std)
     mean, std = _NORM_CACHE[key]
-    return x.sub_(mean).div_(std)
+    x.sub_(mean).div_(std)
+    if channels_last:
+        x = x.to(memory_format=torch.channels_last)
+    return x
 
 
 class ParcelImages(torch.utils.data.Dataset):
@@ -81,12 +85,17 @@ def infer_loader():
 
 
 def train_one_epoch(model, opt, loader, device) -> list[float]:
-    model.train()
     use_amp = device.type == "cuda"
+    if use_amp:
+        torch.backends.cudnn.benchmark = True
+        model.to(memory_format=torch.channels_last)
+    model.train()
     scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
     loss_tensors = []
     for x, y in loader:
-        x = _preprocess_gpu(x.to(device, non_blocking=True), dtype=torch.float16 if use_amp else torch.float32)
+        x = _preprocess_gpu(x.to(device, non_blocking=True),
+                            dtype=torch.float16 if use_amp else torch.float32,
+                            channels_last=use_amp)
         y = y.to(device, non_blocking=True)
         opt.zero_grad(set_to_none=True)
         with torch.amp.autocast(device_type=device.type, dtype=torch.float16, enabled=use_amp):
@@ -101,11 +110,13 @@ def train_one_epoch(model, opt, loader, device) -> list[float]:
 def prepare_for_inference(model, device):
     model = model.to(device).eval()
     if device.type == "cuda":
-        model = model.half()
+        torch.backends.cudnn.benchmark = True
+        model = model.to(dtype=torch.float16, memory_format=torch.channels_last)
     return model
 
 
 @torch.no_grad()
 def infer_step(model, x):
-    dtype = torch.float16 if x.is_cuda else torch.float32
-    return model(_preprocess_gpu(x, dtype=dtype))
+    use_cuda = x.is_cuda
+    return model(_preprocess_gpu(x, dtype=torch.float16 if use_cuda else torch.float32,
+                                 channels_last=use_cuda))
