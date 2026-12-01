@@ -1,0 +1,90 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llm-serving
+  namespace: rag-prod
+  labels:
+    app: llm-serving
+    tier: gpu-llm
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: llm-serving
+  template:
+    metadata:
+      labels:
+        app: llm-serving
+        tier: gpu-llm
+    spec:
+      nodeSelector:
+        accelerator: nvidia-l40s
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai:v0.6.4
+          args:
+            - --model=/models/Llama-3.1-8B-Instruct
+            - --dtype=float16
+            - --max-model-len=4096
+            - --gpu-memory-utilization=0.90
+            - --port=8000
+          ports:
+            - name: http
+              containerPort: 8000
+          resources:
+            requests:
+              cpu: "4"
+              memory: "24Gi"
+              nvidia.com/gpu: 1
+            limits:
+              cpu: "8"
+              memory: "32Gi"
+              nvidia.com/gpu: 1
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 15
+            periodSeconds: 5
+            failureThreshold: 24
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+          volumeMounts:
+            - name: model-cache
+              mountPath: /models
+              readOnly: true
+            - name: shm
+              mountPath: /dev/shm
+      volumes:
+        - name: model-cache
+          persistentVolumeClaim:
+            claimName: llm-weights-nvme-pvc
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 8Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: llm-serving
+  namespace: rag-prod
+spec:
+  selector:
+    app: llm-serving
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000

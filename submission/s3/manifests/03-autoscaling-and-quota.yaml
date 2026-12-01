@@ -1,0 +1,50 @@
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: llm-serving-queue-scaler
+  namespace: rag-prod
+spec:
+  scaleTargetRef:
+    name: llm-serving
+  pollingInterval: 5
+  cooldownPeriod: 120
+  minReplicaCount: 2
+  maxReplicaCount: 5
+  triggers:
+    - type: prometheus
+      metadata:
+        serverAddress: http://prometheus-operated.monitoring.svc:9090
+        metricName: vllm_num_requests_waiting
+        query: sum(vllm:num_requests_waiting{namespace="rag-prod",app="llm-serving"})
+        threshold: "4"
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: llm-serving-pdb
+  namespace: rag-prod
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: llm-serving
+---
+apiVersion: kueue.x-k8s.io/v1beta1
+kind: ClusterQueue
+metadata:
+  name: gpu-shared-cluster-queue
+spec:
+  namespaceSelector: {}
+  resourceGroups:
+    - coveredResources: ["nvidia.com/gpu"]
+      flavors:
+        - name: nvidia-l40s
+          resources:
+            - name: nvidia.com/gpu
+              nominalQuota: 5
+              borrowingLimit: 2
+        - name: nvidia-l4
+          resources:
+            - name: nvidia.com/gpu
+              nominalQuota: 2
+              borrowingLimit: 1

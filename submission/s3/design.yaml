@@ -1,0 +1,78 @@
+# Section 3 · machine-readable half of the design (Enterprise Internal-Docs RAG Chatbot, 100x scale)
+app:
+  name: "InternalDocs-RAG (5,000-employee Enterprise RAG Chatbot)"
+  one_line: "Internal knowledge-base RAG chatbot serving SOP, HR, and engineering docs for 5,000 employees (100x scale from a 50-user local prototype)."
+
+load:
+  peak_rps: 25
+  peak_to_avg: 5.0
+  slo_p95_ms: 2500
+  assumption_why: "100x scale from a 50-user prototype (~0.25 peak RPS -> 25 peak RPS for 5,000 employees + Slack/Jira bots; 5 RPS 24h average = 432,000 req/day, 5x morning/post-meeting bursts)."
+
+tiers:
+  - name: "rag-gateway"
+    kind: "Deployment"
+    bound: "io"
+    load_share: 1.0
+    per_replica_rps: 12.0
+    target_util: 0.7
+    replicas_peak: 3       # ceil(25 * 1.0 / (12.0 * 0.7)) = ceil(2.98) = 3
+    replicas_min: 2
+    latency_s: 0.15
+    in_flight: 3.75        # L = 25.0 * 0.15
+    cold_start_s: 5.0
+    scale_signal: "concurrency"
+    gpu: {type: none, per_replica: 0, sharing: none}
+
+  - name: "embed-rerank"
+    kind: "InferenceService"
+    bound: "gpu"
+    load_share: 0.8        # 20% served directly from Redis semantic cache
+    per_replica_rps: 18.0
+    target_util: 0.7
+    replicas_peak: 2       # ceil(25 * 0.8 / (18.0 * 0.7)) = ceil(1.59) = 2
+    replicas_min: 1
+    latency_s: 0.08
+    in_flight: 1.6         # L = 20.0 * 0.08
+    cold_start_s: 12.0
+    scale_signal: "queue_depth"
+    gpu: {type: L4, per_replica: 1, sharing: dedicated}
+
+  - name: "llm-serving"
+    kind: "InferenceService"
+    bound: "gpu"
+    load_share: 0.8        # 20% served directly from Redis semantic cache
+    per_replica_rps: 6.0   # vLLM Llama-3.1-8B-Instruct FP16 on 1x L40S 48GB (~1200 tok/s / 200 tok)
+    target_util: 0.7
+    replicas_peak: 5       # ceil(25 * 0.8 / (6.0 * 0.7)) = ceil(4.76) = 5
+    replicas_min: 2
+    latency_s: 1.8
+    in_flight: 36.0        # L = 20.0 * 1.8 (~7.2 req/replica; KV cache 256MB/req -> 1.84GB/GPU vs 28GB free)
+    cold_start_s: 35.0
+    scale_signal: "queue_depth"
+    gpu: {type: L40S, per_replica: 1, sharing: dedicated}
+
+evidence:
+  from_s1:
+    X_gpu_img_s: 20391.433966593573
+    T_cold_s: 0.2301065000028757
+  from_s2:
+    queue_policy_p95_wait_s: 2.0
+    cpu_policy_p95_wait_s: 133.0
+
+cost:
+  gpu_hour_usd: 1.80           # Primary tier L40S on-demand ($1.80/h; embed L4 is $0.80/h)
+  gpu_hours_per_day_min: 72    # (2 L40S + 1 L4) * 24h
+  gpu_hours_per_day_peak: 168  # (5 L40S + 2 L4) * 24h
+  usd_per_1k_requests: 0.33    # 6h peak + 18h min = $142.80/day / 432k req/day
+
+failure_modes:
+  - what: "KV-cache exhaustion and vLLM preemption storm when long PDFs (>8k context) hit simultaneously"
+    detect: "Prometheus metric vllm:gpu_cache_usage_perc > 0.85 or vllm:num_preemptions_total > 0 for 30s"
+    respond: "Cap max_model_len=4096 at gateway, truncate low-score retrieved chunks, shed non-critical batch queries with HTTP 429, and trigger immediate scale-out via queue_depth"
+  - what: "Cold-start latency cliff during morning traffic spike while new L40S vLLM pods load 16GB weights (~35s)"
+    detect: "vllm:num_requests_waiting > 20 while starting_replicas > 0 and p95 TTFT > 1.5s"
+    respond: "Maintain replicas_min=2 warm floor, pre-bake weights on local NVMe/PVC (not cold S3 download), schedule pre-warm at 08:45, and serve cached/short fallback responses when queue wait > 2s"
+  - what: "Vector DB / semantic cache degradation causing cache-hit ratio drop (load_share jumps 0.8 -> 1.0) and stale/hallucinated citations"
+    detect: "rag_cache_hit_ratio < 0.05 or vector_db_p95_ms > 200ms or empty_retrieval_rate > 5%"
+    respond: "Circuit-break Redis semantic cache to bypass directly to BM25+Qdrant read replica, activate rate-limiting per user to protect LLM tier from +25% surge, and return explicit 'insufficient context' notice instead of ungrounded generation"

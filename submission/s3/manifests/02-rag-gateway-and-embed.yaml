@@ -1,0 +1,114 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rag-gateway
+  namespace: rag-prod
+  labels:
+    app: rag-gateway
+    tier: io-gateway
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: rag-gateway
+  template:
+    metadata:
+      labels:
+        app: rag-gateway
+        tier: io-gateway
+    spec:
+      containers:
+        - name: gateway
+          image: internal-registry/rag-gateway:1.0.0
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: LLM_UPSTREAM_URL
+              value: http://llm-serving.rag-prod.svc.cluster.local:8000
+            - name: EMBED_UPSTREAM_URL
+              value: http://embed-rerank.rag-prod.svc.cluster.local:8001
+            - name: MAX_CONCURRENCY_PER_POD
+              value: "32"
+          resources:
+            requests:
+              cpu: "1"
+              memory: "2Gi"
+            limits:
+              cpu: "2"
+              memory: "4Gi"
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8080
+            initialDelaySeconds: 3
+            periodSeconds: 5
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: embed-rerank
+  namespace: rag-prod
+  labels:
+    app: embed-rerank
+    tier: gpu-embed
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: embed-rerank
+  template:
+    metadata:
+      labels:
+        app: embed-rerank
+        tier: gpu-embed
+    spec:
+      nodeSelector:
+        accelerator: nvidia-l4
+      containers:
+        - name: tei-embed-rerank
+          image: ghcr.io/huggingface/text-embeddings-inference:1.5
+          args:
+            - --model-id=/models/bge-m3-rerank
+            - --dtype=float16
+            - --port=8001
+          ports:
+            - name: http
+              containerPort: 8001
+          resources:
+            requests:
+              cpu: "2"
+              memory: "8Gi"
+              nvidia.com/gpu: 1
+            limits:
+              cpu: "4"
+              memory: "16Gi"
+              nvidia.com/gpu: 1
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8001
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            failureThreshold: 6
+          volumeMounts:
+            - name: embed-cache
+              mountPath: /models
+              readOnly: true
+      volumes:
+        - name: embed-cache
+          persistentVolumeClaim:
+            claimName: embed-weights-nvme-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: embed-rerank
+  namespace: rag-prod
+spec:
+  selector:
+    app: embed-rerank
+  ports:
+    - name: http
+      port: 8001
+      targetPort: 8001
