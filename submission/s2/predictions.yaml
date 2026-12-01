@@ -2,7 +2,7 @@
 # check local suggests a worker count. Choose n_workers below before you predict.
 # matrix uses this count; an explicit --n must match it. Do not edit after measuring.
 # A number and one sentence of why. Wrong predictions cost nothing; missing reasoning does.
-n_workers: 0
-w1_route_cost:   {threads: 0.0, processes: 0.0, async: 0.0, why: ""}
-w2_checksum:     {threads: 0.0, processes: 0.0, async: 0.0, why: ""}
-w3_remote_call:  {threads: 0.0, processes: 0.0, async: 0.0, why: ""}
+n_workers: 8
+w1_route_cost:   {threads: 1.0, processes: 5.5, async: 1.0, why: "Pure Python CPU-bound is serialized by the GIL in threads and async; processes run in parallel across cores minus Windows spawn/pickle overhead."}
+w2_checksum:     {threads: 5.0, processes: 4.5, async: 1.0, why: "hashlib sha256 runs in C/OpenSSL and releases the GIL so threads scale well; processes also parallelize but pay higher spawn overhead; async blocks the single loop."}
+w3_remote_call:  {threads: 7.5, processes: 4.0, async: 7.8, why: "IO-bound 60ms HTTP waits release the GIL so threads and async scale close to 8x with low overhead; processes wait concurrently too but pay spawn startup cost."}
